@@ -71,9 +71,7 @@ fun RestaurantGuideApp() {
 
             "Saved", "List" -> screen = "List"
 
-            "Map" -> Toast.makeText(
-                context, "Map screen is not available yet.", Toast.LENGTH_SHORT
-            ).show()
+            "Map" -> screen = "Map"
 
             "About" -> screen = "About"
 
@@ -145,6 +143,10 @@ fun RestaurantGuideApp() {
                 onRestaurantClick = openRestaurant,
                 onNavigate = navigate
             )
+        }
+
+        "Map" -> {
+            MapScreen(onNavigate = navigate)
         }
 
         "About" -> {
