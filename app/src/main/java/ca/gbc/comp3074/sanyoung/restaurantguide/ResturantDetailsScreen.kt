@@ -1,7 +1,9 @@
-
 package ca.gbc.comp3074.sanyoung.restaurantguide
 
 import android.content.Intent
+import android.net.Uri
+import android.widget.ImageView
+import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -48,6 +50,7 @@ object DeletedRestaurants {
         restaurants[name] = true
         SavedRestaurants.restaurants.remove(name)
         RestaurantNotes.savedNotes.remove(name)
+        AddedRestaurants.restaurants.removeAll { it.name == name }
     }
 }
 
@@ -113,10 +116,23 @@ fun RestaurantDetailScreen(
 ) {
     val context = LocalContext.current
     val green = Color(0xFF60AD65)
-    val restaurant = getRestaurantDetails(restaurantName)
-
-    val notes = RestaurantNotes.savedNotes[restaurantName]
-        ?: restaurant.notes
+    val addedRestaurant = AddedRestaurants.restaurants.firstOrNull {
+        it.name == restaurantName
+    }
+    val sample = getRestaurantDetails(restaurantName)
+    val restaurant = if (addedRestaurant != null) {
+        sample.copy(
+            cuisine = addedRestaurant.cuisines.joinToString(" · "),
+            rating = addedRestaurant.rating.toString(),
+            notes = addedRestaurant.notes
+        )
+    } else {
+        sample
+    }
+    val address = addedRestaurant?.address ?: "Toronto"
+    val phone = addedRestaurant?.phone.orEmpty()
+    val notes = addedRestaurant?.notes ?: RestaurantNotes.savedNotes[restaurantName]
+    ?: restaurant.notes
 
     var editedNotes by remember(restaurantName) {
         mutableStateOf(notes)
@@ -131,7 +147,7 @@ fun RestaurantDetailScreen(
     }
 
     var userRating by remember(restaurantName) {
-        mutableIntStateOf(5)
+        mutableIntStateOf(addedRestaurant?.rating ?: 5)
     }
 
     val isSaved = SavedRestaurants.isSaved(restaurantName)
@@ -181,14 +197,31 @@ fun RestaurantDetailScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
         ) {
-            Image(
-                painter = painterResource(restaurant.image),
-                contentDescription = restaurant.name,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(235.dp),
-                contentScale = ContentScale.Crop
-            )
+            if (!addedRestaurant?.photo.isNullOrBlank()) {
+                AndroidView(
+                    factory = { ImageView(it).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                    } },
+                    update = {
+                        try {
+                            it.setImageURI(Uri.parse(addedRestaurant?.photo.orEmpty()))
+                            if (it.drawable == null) it.setImageResource(restaurant.image)
+                        } catch (e: Exception) {
+                            it.setImageResource(restaurant.image)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(235.dp)
+                )
+            } else {
+                Image(
+                    painter = painterResource(restaurant.image),
+                    contentDescription = restaurant.name,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(235.dp),
+                    contentScale = ContentScale.Crop
+                )
+            }
 
             Column(
                 modifier = Modifier
@@ -252,7 +285,16 @@ fun RestaurantDetailScreen(
                             fontSize = 24.sp,
                             color = Color(0xFF008000),
                             modifier = Modifier
-                                .clickable { userRating = star }
+                                .clickable {
+                                    userRating = star
+                                    val index = AddedRestaurants.restaurants.indexOfFirst {
+                                        it.name == restaurantName
+                                    }
+                                    if (index >= 0) {
+                                        AddedRestaurants.restaurants[index] =
+                                            AddedRestaurants.restaurants[index].copy(rating = star)
+                                    }
+                                }
                                 .padding(horizontal = 3.dp)
                         )
                     }
@@ -261,11 +303,15 @@ fun RestaurantDetailScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Toronto",
+                    text = address,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     color = Color.Gray
                 )
+
+                if (phone.isNotBlank()) {
+                    Text(phone, fontSize = 12.sp, color = Color.Gray)
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -275,11 +321,13 @@ fun RestaurantDetailScreen(
                 ) {
                     Button(
                         onClick = {
-                            Toast.makeText(
-                                context,
-                                "Directions will be added later.",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            val url = "https://www.google.com/maps/search/?api=1&query=" +
+                                    Uri.encode(if (addedRestaurant != null) address else "$restaurantName, Toronto")
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            } catch (e: android.content.ActivityNotFoundException) {
+                                Toast.makeText(context, "No map app available", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
@@ -292,11 +340,15 @@ fun RestaurantDetailScreen(
 
                     Button(
                         onClick = {
-                            Toast.makeText(
-                                context,
-                                "Phone number not available.",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            if (phone.isNotBlank()) {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)))
+                                } catch (e: android.content.ActivityNotFoundException) {
+                                    Toast.makeText(context, "No phone app available", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                Toast.makeText(context, "Phone number not available.", Toast.LENGTH_SHORT).show()
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
@@ -318,7 +370,7 @@ fun RestaurantDetailScreen(
                                 )
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    "${restaurant.name}\n${restaurant.cuisine}\nToronto"
+                                    "${restaurant.name}\n${restaurant.cuisine}\n$address\n$phone"
                                 )
                             }
 
@@ -404,8 +456,12 @@ fun RestaurantDetailScreen(
 
                 Button(
                     onClick = {
-                        editedNotes = notes
-                        showEditDialog = true
+                        if (addedRestaurant != null) {
+                            onNavigate("Edit")
+                        } else {
+                            editedNotes = notes
+                            showEditDialog = true
+                        }
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -555,3 +611,4 @@ fun RestaurantDetailScreenPreview() {
         )
     }
 }
+

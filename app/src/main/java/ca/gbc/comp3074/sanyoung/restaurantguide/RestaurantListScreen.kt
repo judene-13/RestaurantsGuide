@@ -1,4 +1,3 @@
-
 package ca.gbc.comp3074.sanyoung.restaurantguide
 
 import androidx.activity.compose.BackHandler
@@ -165,32 +164,54 @@ fun RestaurantListScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            val savedAdded = AddedRestaurants.restaurants.filter {
+                SavedRestaurants.isSaved(it.name) &&
+                        !DeletedRestaurants.isDeleted(it.name) &&
+                        matchesListSearch(it.name, it.cuisines.joinToString(" · "), search, category)
+            }
+
+            savedAdded.forEach { restaurant ->
+                RestaurantCard(
+                    name = restaurant.name,
+                    tags = restaurant.cuisines.joinToString(" · "),
+                    rating = restaurant.rating.toString(),
+                    imageRes = R.drawable.restaurant_logo,
+                    onClick = { onRestaurantClick(restaurant.name) }
+                )
+            }
+
             val showPiano = SavedRestaurants.isSaved("Piano Piano") &&
+                    AddedRestaurants.restaurants.none { it.name == "Piano Piano" } &&
                     matchesListSearch(
                         "Piano Piano", "Italian · Pasta", search, category
                     )
 
             val showCoffee = SavedRestaurants.isSaved("Fahrenheit Coffee") &&
+                    AddedRestaurants.restaurants.none { it.name == "Fahrenheit Coffee" } &&
                     matchesListSearch(
                         "Fahrenheit Coffee", "Cafe · Coffee", search, category
                     )
 
             val showNorthernThai = SavedRestaurants.isSaved("Pai Northern Thai") &&
+                    AddedRestaurants.restaurants.none { it.name == "Pai Northern Thai" } &&
                     matchesListSearch(
                         "Pai Northern Thai", "Thai · Curry", search, category
                     )
 
             val showImanishi = SavedRestaurants.isSaved("Imanishi") &&
+                    AddedRestaurants.restaurants.none { it.name == "Imanishi" } &&
                     matchesListSearch(
                         "Imanishi", "Japanese · Ramen", search, category
                     )
 
             val showPai = SavedRestaurants.isSaved("Pai") &&
+                    AddedRestaurants.restaurants.none { it.name == "Pai" } &&
                     matchesListSearch(
                         "Pai", "Thai · Noodles", search, category
                     )
 
             val showSansotei = SavedRestaurants.isSaved("Sansotei Ramen") &&
+                    AddedRestaurants.restaurants.none { it.name == "Sansotei Ramen" } &&
                     matchesListSearch(
                         "Sansotei Ramen", "Japanese · Ramen", search, category
                     )
@@ -267,7 +288,7 @@ fun RestaurantListScreen(
                 !showNorthernThai &&
                 !showImanishi &&
                 !showPai &&
-                !showSansotei
+                !showSansotei && savedAdded.isEmpty()
             ) {
                 Text(
                     text = if (SavedRestaurants.restaurants.values.none { it }) {
@@ -311,3 +332,4 @@ fun RestaurantListScreenPreview() {
         )
     }
 }
+
